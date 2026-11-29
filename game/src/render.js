@@ -507,31 +507,107 @@ function drawFlag(ctx, game) {
   ctx.fillText('DELIVER HERE', f.x, ground - 144);
 }
 
+function drawBolt(ctx, x, y, r) {
+  // Hex nut with a centre dot — the mechanical joint marker.
+  ctx.fillStyle = '#37474f';
+  ctx.beginPath();
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i * Math.PI) / 3 + 0.3;
+    const px = x + Math.cos(a) * r;
+    const py = y + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#eceff1';
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.38, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawLinks(ctx, game) {
   if (!game.world) return;
   for (const c of game.world.constraints) {
     if (c.internal) continue;
     const strain = clamp(Math.abs(c.strain) / 0.55, 0, 1);
-    ctx.lineWidth = c.type === 'rope' ? 3 : 5;
-    if (c.type === 'rope') ctx.strokeStyle = '#8d6e63';
-    else if (c.type === 'spring') ctx.strokeStyle = '#7c4dff';
-    else if (c.type === 'hinge') ctx.strokeStyle = '#ffb703';
-    else ctx.strokeStyle = strain > 0.75 ? '#ef476f' : strain > 0.4 ? '#ff9f1c' : '#546e7a';
-    ctx.beginPath();
-    ctx.moveTo(c.a.x, c.a.y);
+    const ax = c.a.x;
+    const ay = c.a.y;
+    const bx = c.b.x;
+    const by = c.b.y;
     if (c.type === 'spring') {
-      const mx = (c.a.x + c.b.x) / 2;
-      const my = (c.a.y + c.b.y) / 2;
-      ctx.lineTo(mx + 8, my - 8);
-      ctx.lineTo(mx - 8, my + 8);
+      // Proper coil: zigzag across the link axis, like a suspension spring.
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      ctx.strokeStyle = '#7c4dff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      const coils = 6;
+      for (let i = 1; i < coils; i += 1) {
+        const t = i / coils;
+        const off = (i % 2 === 0 ? -1 : 1) * 7;
+        ctx.lineTo(ax + dx * t + nx * off, ay + dy * t + ny * off);
+      }
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    } else if (c.type === 'rope') {
+      // Twisted rope: two offset dashed strands.
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#8d6e63';
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.strokeStyle = '#a1887f';
+      ctx.lineDashOffset = 5;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+    } else if (c.type === 'hinge') {
+      ctx.strokeStyle = '#ffb703';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      // Hinge pin: gold ring with dark centre at the midpoint.
+      const mx = (ax + bx) / 2;
+      const my = (ay + by) / 2;
+      ctx.fillStyle = '#ffb703';
+      ctx.beginPath();
+      ctx.arc(mx, my, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#37474f';
+      ctx.beginPath();
+      ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Weld: steel bar with dark outline and a bright core; heats up
+      // orange then red as strain grows.
+      const col = strain > 0.75 ? '#ef476f' : strain > 0.4 ? '#ff9f1c' : '#78909c';
+      ctx.strokeStyle = '#263238';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
     }
-    ctx.lineTo(c.b.x, c.b.y);
-    ctx.stroke();
-    ctx.fillStyle = '#263238';
-    ctx.beginPath();
-    ctx.arc(c.a.x, c.a.y, 4, 0, Math.PI * 2);
-    ctx.arc(c.b.x, c.b.y, 4, 0, Math.PI * 2);
-    ctx.fill();
+    drawBolt(ctx, ax, ay, 5);
+    drawBolt(ctx, bx, by, 5);
   }
 }
 
@@ -596,6 +672,10 @@ function drawWood(ctx, w, h) {
   ctx.moveTo(-w / 2 + 2, -h / 2 + 2);
   ctx.lineTo(w / 2 - 2, -h / 2 + 2);
   ctx.stroke();
+  // Dark end caps so planks read as cut timber, not plain boxes.
+  ctx.fillStyle = 'rgba(93,64,55,0.45)';
+  ctx.fillRect(-w / 2, -h / 2, 5, h);
+  ctx.fillRect(w / 2 - 5, -h / 2, 5, h);
   ctx.fillStyle = '#5d4037';
   for (const [x, y] of [[-w / 2 + 7, -h / 2 + 7], [w / 2 - 7, -h / 2 + 7], [-w / 2 + 7, h / 2 - 7], [w / 2 - 7, h / 2 - 7]]) {
     ctx.beginPath();
@@ -631,6 +711,19 @@ function drawSteel(ctx, w, h) {
   ctx.moveTo(-w / 2 + 2, -h / 2 + 2);
   ctx.lineTo(w / 2 - 2, -h / 2 + 2);
   ctx.stroke();
+  // Corner plates: dark L brackets bolted at each end.
+  ctx.fillStyle = '#37474f';
+  const pw = Math.min(16, w * 0.22);
+  ctx.fillRect(-w / 2, -h / 2, pw, 6);
+  ctx.fillRect(-w / 2, -h / 2, 6, h);
+  ctx.fillRect(w / 2 - pw, -h / 2, pw, 6);
+  ctx.fillRect(w / 2 - 6, -h / 2, 6, h);
+  ctx.fillStyle = '#eceff1';
+  for (const [x, y] of [[-w / 2 + 3, 0], [w / 2 - 3, 0]]) {
+    ctx.beginPath();
+    ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = '#37474f';
   for (const [x, y] of [[-w / 2 + 8, 0], [0, 0], [w / 2 - 8, 0]]) {
     ctx.beginPath();
@@ -669,9 +762,21 @@ function drawWheel(ctx, body, r) {
     ctx.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8);
     ctx.stroke();
   }
+  // Lug nuts around the hub, rotating with the wheel.
+  ctx.fillStyle = '#263238';
+  for (let i = 0; i < 5; i += 1) {
+    const a = body.spin * 1.4 + (i * Math.PI * 2) / 5;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * r * 0.38, Math.sin(a) * r * 0.38, Math.max(2, r * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = body.kind === 'motorwheel' ? '#ffb703' : '#263238';
   ctx.beginPath();
   ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath();
+  ctx.arc(-r * 0.07, -r * 0.07, r * 0.07, 0, Math.PI * 2);
   ctx.fill();
   if (body.kind === 'motorwheel') {
     ctx.fillStyle = '#263238';
@@ -814,6 +919,13 @@ function drawCrate(ctx, w, h, intact) {
   ctx.moveTo(w / 2, -h / 2);
   ctx.lineTo(-w / 2, h / 2);
   ctx.stroke();
+  // Securing straps with buckles, so the crate looks bolted to the rig.
+  ctx.fillStyle = 'rgba(55,71,79,0.85)';
+  ctx.fillRect(-w / 2 + 6, -h / 2, 5, h);
+  ctx.fillRect(w / 2 - 11, -h / 2, 5, h);
+  ctx.fillStyle = '#ffb703';
+  ctx.fillRect(-w / 2 + 5, -4, 7, 8);
+  ctx.fillRect(w / 2 - 12, -4, 7, 8);
   ctx.fillStyle = '#7f5539';
   ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -918,6 +1030,16 @@ function drawPip(ctx, game) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(lean);
+  // Courier seat: cushion + backrest under Pip when riding the crate.
+  if (game.mode === 'test' && game.crateBody) {
+    ctx.fillStyle = '#ef476f';
+    roundRect(ctx, -15, 12, 30, 8, 4);
+    ctx.fill();
+    roundRect(ctx, -17, -8, 7, 24, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(-15, 17, 30, 3);
+  }
   // Little feet + scarf tail for character.
   ctx.fillStyle = '#2b3a8f';
   ctx.fillRect(-11, 13, 8, 6);
