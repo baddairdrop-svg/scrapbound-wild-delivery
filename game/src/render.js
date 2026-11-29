@@ -9,10 +9,10 @@ import { WORLDS, LEVELS } from './terrain.js';
 export const PALETTE_X = 10;
 export const PALETTE_Y = 86;
 export const PALETTE_W = 214;
-export const PALETTE_ROW = 34;
+export const PALETTE_ROW = 36;
 
 export function paletteRect(index) {
-  return { x: PALETTE_X, y: PALETTE_Y + index * PALETTE_ROW, w: PALETTE_W, h: 30 };
+  return { x: PALETTE_X, y: PALETTE_Y + index * PALETTE_ROW, w: PALETTE_W, h: 32 };
 }
 
 export function topButtons(game) {
@@ -160,7 +160,8 @@ function drawTerrain(ctx, game, pal) {
       ctx.ellipse(x + 8 + h1 * 26, gy + 26 + h1 * 30, 7 + h1 * 8, 4 + h1 * 3, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (game.level.world === 'hills' && h1 > 0.45 && !(game.level.waterY !== null && gy > game.level.waterY)) {
+    const dry = !(game.level.waterY !== null && gy > game.level.waterY);
+    if (game.level.world === 'hills' && h1 > 0.45 && dry) {
       ctx.strokeStyle = '#4e9b3a';
       ctx.lineWidth = 2;
       const tx = x + 6 + h1 * 30;
@@ -170,6 +171,33 @@ function drawTerrain(ctx, game, pal) {
         ctx.quadraticCurveTo(tx + b * 6, gy - 16, tx + b * 8, gy - 20 - h1 * 6);
         ctx.stroke();
       }
+    }
+    if (game.level.world === 'canyon' && h1 > 0.5) {
+      // Sun-baked cracks and pebbles.
+      ctx.strokeStyle = 'rgba(90,55,25,0.45)';
+      ctx.lineWidth = 1.5;
+      const cx = x + 10 + h1 * 24;
+      ctx.beginPath();
+      ctx.moveTo(cx, gy + 8);
+      ctx.lineTo(cx + 7, gy + 14);
+      ctx.lineTo(cx + 13, gy + 12);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,230,200,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(cx + 18, gy + 20, 4, 2.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (game.level.world === 'islands' && h1 > 0.5 && dry) {
+      // Sand sparkle and tiny shells.
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath();
+      ctx.arc(x + 12 + h1 * 22, gy + 10 + h1 * 12, 1.8, 0, Math.PI * 2);
+      ctx.arc(x + 26 - h1 * 10, gy + 16, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,180,200,0.7)';
+      ctx.beginPath();
+      ctx.ellipse(x + 20, gy + 6, 3.4, 2, 0.4, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
   // Start pad.
@@ -194,22 +222,161 @@ function drawDecor(ctx, item, y, world) {
   ctx.translate(item.x, y);
   ctx.scale(item.s, item.s);
   if (world === 'canyon') {
-    ctx.fillStyle = '#a9714b';
-    ctx.fillRect(-6, -34, 12, 34);
-    ctx.fillStyle = '#8a5a33';
-    ctx.fillRect(-16, -22, 8, 8);
-    ctx.fillRect(8, -28, 8, 8);
+    if (item.kind === 1) {
+      // Rock spire with strata bands and a lit face.
+      ctx.fillStyle = '#b07a4a';
+      ctx.beginPath();
+      ctx.moveTo(-14, 0);
+      ctx.lineTo(-9, -38);
+      ctx.lineTo(-3, -52);
+      ctx.lineTo(7, -44);
+      ctx.lineTo(13, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#c98d5a';
+      ctx.beginPath();
+      ctx.moveTo(-9, -38);
+      ctx.lineTo(-3, -52);
+      ctx.lineTo(7, -44);
+      ctx.lineTo(4, -30);
+      ctx.lineTo(-6, -28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(90,55,25,0.5)';
+      ctx.lineWidth = 2;
+      for (const sy of [-14, -24, -34]) {
+        ctx.beginPath();
+        ctx.moveTo(-11 + (sy + 34) * 0.1, sy);
+        ctx.lineTo(11 - (sy + 34) * 0.1, sy - 2);
+        ctx.stroke();
+      }
+    } else if (item.kind === 2) {
+      // Dry bush / tumbleweed tuft.
+      ctx.strokeStyle = '#a98a56';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 7; i += 1) {
+        const a = -0.4 - i * 0.28;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(Math.cos(a) * 10, -10, Math.cos(a) * 18, -16 - (i % 3) * 4);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#8a5a33';
+      ctx.beginPath();
+      ctx.ellipse(10, -3, 8, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.kind === 3) {
+      // Pebble cluster.
+      ctx.fillStyle = '#a9714b';
+      ctx.beginPath();
+      ctx.ellipse(-8, -4, 10, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(8, -3, 8, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,230,200,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(-10, -7, 5, 2.5, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Saguaro cactus with arms and a flower.
+      ctx.fillStyle = '#3d8b5f';
+      roundRect(ctx, -6, -46, 12, 46, 6);
+      ctx.fill();
+      roundRect(ctx, -17, -34, 8, 20, 4);
+      ctx.fill();
+      ctx.fillRect(-17, -20, 12, 7);
+      roundRect(ctx, 9, -40, 8, 24, 4);
+      ctx.fill();
+      ctx.fillRect(5, -22, 12, 7);
+      ctx.strokeStyle = 'rgba(20,70,45,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -44);
+      ctx.lineTo(0, -4);
+      ctx.stroke();
+      ctx.fillStyle = '#ff5d73';
+      ctx.beginPath();
+      ctx.arc(0, -49, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(0, -49, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (world === 'islands') {
-    ctx.strokeStyle = '#2a9d8f';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(4, -30, 16, -44);
-    ctx.stroke();
-    ctx.fillStyle = '#2a9d8f';
-    ctx.beginPath();
-    ctx.ellipse(20, -46, 20, 7, -0.4, 0, Math.PI * 2);
-    ctx.fill();
+    if (item.kind === 1) {
+      // Beach grass tuft.
+      ctx.strokeStyle = '#4e9b3a';
+      ctx.lineWidth = 2.5;
+      for (let i = -2; i <= 2; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(i * 5, 0);
+        ctx.quadraticCurveTo(i * 7, -14, i * 10, -22 - Math.abs(i) * -2);
+        ctx.stroke();
+      }
+    } else if (item.kind === 2) {
+      // Shells and a starfish on the sand.
+      ctx.fillStyle = '#ffd6e0';
+      ctx.beginPath();
+      ctx.ellipse(-8, -3, 7, 4, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff3b0';
+      ctx.beginPath();
+      ctx.ellipse(6, -2, 5, 3, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff8c42';
+      ctx.save();
+      ctx.translate(14, -4);
+      ctx.rotate(0.5);
+      for (let i = 0; i < 5; i += 1) {
+        ctx.rotate((Math.PI * 2) / 5);
+        ctx.beginPath();
+        ctx.ellipse(0, -6, 2.6, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (item.kind === 3) {
+      // Smooth beach rock.
+      ctx.fillStyle = '#b8c4c0';
+      ctx.beginPath();
+      ctx.ellipse(0, -5, 16, 9, 0, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(-5, -10, 8, 3.5, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Palm: curved ringed trunk, layered fronds, coconuts.
+      ctx.strokeStyle = '#8a6a45';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(3, -26, 14, -44);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(90,64,40,0.6)';
+      ctx.lineWidth = 1.5;
+      for (const t of [0.25, 0.5, 0.75]) {
+        const px = 3 * t + 11 * t * t;
+        const py = -26 * t - 18 * t * t;
+        ctx.beginPath();
+        ctx.moveTo(px - 4, py);
+        ctx.lineTo(px + 4, py - 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#2a9d8f';
+      ctx.lineWidth = 4;
+      for (const [ex, ey, cx2, cy2] of [[-16, -58, -2, -52], [2, -64, 10, -54], [22, -62, 18, -52], [34, -50, 22, -46], [30, -38, 20, -42]]) {
+        ctx.beginPath();
+        ctx.moveTo(14, -44);
+        ctx.quadraticCurveTo(cx2, cy2, ex, ey);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#6a4c2f';
+      ctx.beginPath();
+      ctx.arc(11, -41, 4, 0, Math.PI * 2);
+      ctx.arc(18, -40, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (item.kind === 1) {
     // Bush with berries.
     ctx.fillStyle = '#357a3d';
@@ -905,7 +1072,7 @@ function drawHud(ctx, game) {
   ctx.font = '900 22px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText('SCRAPBOUND: WILD DELIVERY', 200, 30);
-  ctx.font = '600 14px system-ui, sans-serif';
+  ctx.font = '600 15px system-ui, sans-serif';
   const spent = game.budgetSpent();
   const budgetText = game.level.id === 'free' ? `Spent ${spent} bolts (unlimited)` : `Budget ${spent} / ${game.level.budget} bolts · par ${game.level.par}`;
   const levelLine = `${game.level.name} · ${budgetText}`;
@@ -975,11 +1142,11 @@ function drawPalette(ctx, game) {
     ctx.fillText(def.key, r.x + 14.5, r.y + 19);
     ctx.textAlign = 'left';
     ctx.fillStyle = COLORS.ink;
-    ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText(def.name, r.x + 30, r.y + 14);
-    ctx.font = '600 11.5px system-ui, sans-serif';
+    ctx.font = '700 14px system-ui, sans-serif';
+    ctx.fillText(def.name, r.x + 30, r.y + 15);
+    ctx.font = '600 12px system-ui, sans-serif';
     ctx.fillStyle = '#6d4c41';
-    ctx.fillText(`${def.cost} bolts · ${def.blurb}`, r.x + 30, r.y + 27);
+    ctx.fillText(`${def.cost} bolts · ${def.blurb}`, r.x + 30, r.y + 29);
   });
   const ly = PALETTE_Y + PARTS.length * PALETTE_ROW + 8;
   ctx.fillStyle = COLORS.ink;
