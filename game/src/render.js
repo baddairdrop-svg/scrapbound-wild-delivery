@@ -618,7 +618,9 @@ function drawHud(ctx, game) {
   ctx.font = '600 14px system-ui, sans-serif';
   const spent = game.budgetSpent();
   const budgetText = game.level.id === 'free' ? `Spent ${spent} bolts (unlimited)` : `Budget ${spent} / ${game.level.budget} bolts · par ${game.level.par}`;
-  ctx.fillText(`${game.level.name} · ${budgetText}`, 200, 52);
+  const levelLine = `${game.level.name} · ${budgetText}`;
+  ctx.fillText(levelLine, 200, 52);
+  const levelLineW = ctx.measureText(levelLine).width;
   const stars = game.mode === 'result' ? game.resultStars : game.progress[game.level.id] || 0;
   ctx.textAlign = 'right';
   ctx.font = '700 16px system-ui, sans-serif';
@@ -626,7 +628,14 @@ function drawHud(ctx, game) {
   if (game.messageT > 0) {
     ctx.font = '600 13px system-ui, sans-serif';
     ctx.fillStyle = '#5d4037';
-    const text = game.message.length > 110 ? `${game.message.slice(0, 110)}…` : game.message;
+    // Never let the message run into the level line on the left: shrink it
+    // with an ellipsis until it fits the space actually available.
+    const avail = Math.max(120, 1016 - (200 + levelLineW + 18));
+    let text = game.message;
+    if (ctx.measureText(text).width > avail) {
+      while (text.length > 4 && ctx.measureText(`${text}…`).width > avail) text = text.slice(0, -1);
+      text = `${text.trimEnd()}…`;
+    }
     ctx.fillText(text, 1016, 52);
   }
   for (const b of topButtons(game)) drawButton(ctx, b, b.id === 'test' ? '#06d6a0' : '#4361ee');
@@ -714,6 +723,9 @@ function drawMenu(ctx, game) {
   drawButton(ctx, { id: 'play', label: '▶ PLAY', x: 520, y: 340, w: 240, h: 54 }, '#06d6a0');
   drawButton(ctx, { id: 'free', label: 'FREE BUILD', x: 520, y: 404, w: 240, h: 48 }, '#4361ee');
   const totalStars = Object.values(game.progress).reduce((a, b) => a + b, 0);
+  // drawButton leaves fillStyle white for its label; reset to ink so this
+  // line stays readable on the paper panel.
+  ctx.fillStyle = COLORS.ink;
   ctx.font = '700 15px system-ui, sans-serif';
   ctx.fillText(`Stars collected: ${totalStars} / 18`, 640, 492);
 }
