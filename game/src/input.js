@@ -122,6 +122,16 @@ export class Input {
           this.sound.play('click');
           return true;
         }
+        if (this.hit({ x: 520, y: 460, w: 240, h: 40 }, x, y)) {
+          g.mode = 'achievements';
+          this.sound.play('click');
+          return true;
+        }
+      }
+      if (g.mode === 'achievements') {
+        g.mode = 'menu';
+        this.sound.play('click');
+        return true;
       }
       if (g.mode === 'levels') {
         for (let i = 0; i < LEVELS.length; i += 1) {
@@ -231,6 +241,7 @@ export class Input {
     }
     ed.selection.clear();
     ed.selection.add(idx);
+    g.notePlacement(ed.selectedKind);
     g.buildWorld(true);
     this.sound.play('place');
   }
@@ -256,6 +267,7 @@ export class Input {
       else if (g.mode === 'menu') g.mode = 'build';
     }
     if (k === 'Enter' && g.mode === 'menu') g.mode = 'build';
+    if ((k === 't' || k === 'T') && g.mode === 'menu') g.mode = 'achievements';
     if (k === 'Escape') g.mode = g.mode === 'menu' ? 'build' : 'menu';
     if (k === 'h' || k === 'H') g.mode = g.mode === 'help' ? 'build' : 'help';
     if (k === 'l' || k === 'L') g.slowmo = !g.slowmo;

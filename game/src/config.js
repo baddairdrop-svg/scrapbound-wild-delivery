@@ -10,6 +10,7 @@ export const SNAP_DIST = 46;
 export const WORLD_W = 3600;
 export const SAVE_KEY = 'scrapbound-wild-delivery-v1';
 export const BLUEPRINT_KEY = 'scrapbound-blueprints-v1';
+export const STATS_KEY = 'scrapbound-stats-v1';
 
 export const COLORS = {
   ink: '#22303c',

@@ -5,6 +5,7 @@ import { VIEW_W, VIEW_H, COLORS, clamp } from './config.js';
 import { PARTS, LINK_TOOLS, partDef } from './parts.js';
 import { bodyCenter, bodyAngle } from './parts.js';
 import { WORLDS, LEVELS } from './terrain.js';
+import { ACHIEVEMENTS } from './achievements.js';
 
 export const PALETTE_X = 10;
 export const PALETTE_Y = 86;
@@ -67,7 +68,9 @@ export function render(ctx, game, mouse) {
   if (game.mode === 'menu') drawMenu(ctx, game);
   if (game.mode === 'levels') drawLevels(ctx, game);
   if (game.mode === 'help') drawHelp(ctx, game);
+  if (game.mode === 'achievements') drawAchievements(ctx, game);
   if (game.mode === 'result') drawResult(ctx, game);
+  if (game.banner) drawAchievementBanner(ctx, game);
   if (game.paused && game.mode === 'test') drawCenterNote(ctx, 'PAUSED — P to resume');
 }
 
@@ -1558,12 +1561,13 @@ function drawMenu(ctx, game) {
   ctx.fillText('Click PLAY, or press Enter. L opens levels, F is Free Build.', 640, 314);
   drawButton(ctx, { id: 'play', label: '▶ PLAY', x: 520, y: 340, w: 240, h: 54 }, '#06d6a0');
   drawButton(ctx, { id: 'free', label: 'FREE BUILD', x: 520, y: 404, w: 240, h: 48 }, '#4361ee');
+  drawButton(ctx, { id: 'trophies', label: '🏆 TROPHIES', x: 520, y: 460, w: 240, h: 40 }, '#f4a259');
   const totalStars = LEVELS.reduce((a, l) => a + (game.progress[l.id] || 0), 0);
   // drawButton leaves fillStyle white for its label; reset to ink so this
   // line stays readable on the paper panel.
   ctx.fillStyle = COLORS.ink;
   ctx.font = '700 15px system-ui, sans-serif';
-  ctx.fillText(`Stars collected: ${totalStars} / ${(LEVELS.length - 1) * 3}`, 640, 492);
+  ctx.fillText(`Stars: ${totalStars} / ${(LEVELS.length - 1) * 3} · Titles: ${game.stats.unlocked.length} / ${ACHIEVEMENTS.length}`, 640, 532);
 }
 
 export function levelButtonRect(i) {
@@ -1602,6 +1606,82 @@ function drawLevels(ctx, game) {
   ctx.textAlign = 'center';
   ctx.font = '600 13px system-ui, sans-serif';
   ctx.fillText('Click a delivery. Esc returns.', 640, 578);
+}
+
+function drawAchievements(ctx, game) {
+  ctx.fillStyle = 'rgba(34,48,60,0.55)';
+  ctx.fillRect(0, 64, VIEW_W, VIEW_H - 64);
+  ctx.fillStyle = COLORS.paper;
+  roundRect(ctx, 220, 96, 840, 540, 20);
+  ctx.fill();
+  ctx.fillStyle = COLORS.ink;
+  ctx.textAlign = 'center';
+  ctx.font = '900 30px system-ui, sans-serif';
+  ctx.fillText('🏆 TROPHIES & STATS', 640, 146);
+  const s = game.stats;
+  ctx.font = '700 16px system-ui, sans-serif';
+  ctx.fillText(`Titles earned: ${s.unlocked.length} / ${ACHIEVEMENTS.length} · Stars: ${game.totalStars()} / 45`, 640, 174);
+  ACHIEVEMENTS.forEach((ach, i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = 250 + col * 400;
+    const y = 192 + row * 84;
+    const got = s.unlocked.includes(ach.id);
+    ctx.fillStyle = got ? '#ffe9a8' : '#eef1f3';
+    roundRect(ctx, x, y, 380, 72, 12);
+    ctx.fill();
+    ctx.strokeStyle = got ? '#e0a100' : '#cfd8dc';
+    ctx.lineWidth = got ? 2.5 : 1.5;
+    ctx.stroke();
+    ctx.font = '30px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(got ? ach.icon : '🔒', x + 38, y + 47);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = got ? COLORS.ink : '#7d8b94';
+    ctx.font = '800 17px system-ui, sans-serif';
+    ctx.fillText(ach.name, x + 72, y + 30);
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.fillText(ach.desc, x + 72, y + 52);
+  });
+  const fails = Math.max(0, s.runs - s.deliveries);
+  const rate = s.runs > 0 ? Math.round((s.deliveries / s.runs) * 100) : 0;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = '700 16px system-ui, sans-serif';
+  ctx.fillText(`Deliveries ${s.deliveries} · Perfect ${s.perfect} · Test runs ${s.runs} · Missed ${fails} · Success ${rate}%`, 640, 556);
+  ctx.font = '600 15px system-ui, sans-serif';
+  ctx.fillText(`Parts placed ${s.partsPlaced} · Part kinds used ${s.kindsUsed.length} / ${PARTS.length} · Heaviest rig ${s.heaviest}`, 640, 582);
+  const next = ACHIEVEMENTS.find((a) => !s.unlocked.includes(a.id));
+  ctx.font = '700 15px system-ui, sans-serif';
+  ctx.fillStyle = '#b7791f';
+  ctx.fillText(next ? `Next title: ${next.icon} ${next.name} — ${next.desc}` : 'Every title earned. Legendary!', 640, 610);
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.fillText('Esc returns to the menu.', 640, 632);
+}
+
+function drawAchievementBanner(ctx, game) {
+  const ach = game.banner;
+  const t = game.bannerT;
+  // Slide in over 0.3s, hold, slide out in the last 0.3s.
+  const slide = t > 2.9 ? (3.2 - t) / 0.3 : t < 0.3 ? t / 0.3 : 1;
+  const y = -84 + slide * 96;
+  ctx.fillStyle = '#ffd166';
+  roundRect(ctx, 390, y, 500, 72, 16);
+  ctx.fill();
+  ctx.strokeStyle = '#b7791f';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = '30px system-ui, sans-serif';
+  ctx.fillText(ach.icon, 440, y + 47);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#7a5200';
+  ctx.font = '700 13px system-ui, sans-serif';
+  ctx.fillText('ACHIEVEMENT UNLOCKED', 472, y + 26);
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = '900 22px system-ui, sans-serif';
+  ctx.fillText(ach.name, 472, y + 54);
 }
 
 function drawHelp(ctx, game) {

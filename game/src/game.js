@@ -6,6 +6,7 @@ import { PhysicsWorld, LINK_WELD, LINK_HINGE, LINK_ROPE, LINK_SPRING } from './p
 import { createPart, bodyCenter, bodyAngle, bodySpeed, partDef } from './parts.js';
 import { LEVELS, Terrain } from './terrain.js';
 import { Editor, starterBlueprint } from './editor.js';
+import { loadStats, saveStats, newlyUnlocked } from './achievements.js';
 
 export class Game {
   constructor() {
@@ -31,6 +32,14 @@ export class Game {
     this.words = [];
     this.progress = loadProgress();
     this.blueprints = loadBlueprints();
+    this.stats = loadStats();
+    this.bannerQueue = [];
+    this.banner = null;
+    this.bannerT = 0;
+    // Returning players may already qualify (e.g. 45 stars from an
+    // older save): record silently at startup, no banner spam.
+    const silent = newlyUnlocked(this.stats, this.totalStars());
+    if (silent.length) saveStats(this.stats);
     this.loadLevel(0, true);
   }
 
@@ -149,6 +158,8 @@ export class Game {
     }
     this.buildWorld(false);
     this.mode = 'test';
+    this.stats.runs += 1;
+    saveStats(this.stats);
     this.time = 0;
     this.delivered = false;
     this.cargoIntact = true;
@@ -290,6 +301,16 @@ export class Game {
 
   step(dt) {
     if (this.messageT > 0) this.messageT -= dt;
+    // Achievement banner queue: show each unlock for 3.2s.
+    if (this.bannerT > 0) {
+      this.bannerT -= dt;
+      if (this.bannerT <= 0) this.banner = null;
+    }
+    if (!this.banner && this.bannerQueue.length) {
+      this.banner = this.bannerQueue.shift();
+      this.bannerT = 3.2;
+      if (this.onSound) this.onSound('win');
+    }
     if (this.mode !== 'test' || this.paused) return;
     const scale = this.slowmo ? 0.25 : 1;
     const sub = dt * scale;
@@ -481,6 +502,7 @@ export class Game {
       const prev = this.progress[this.level.id] || 0;
       if (stars > prev) this.progress[this.level.id] = stars;
       saveProgress(this.progress);
+      this.recordDelivery();
       this.say(`Delivered! ${stars} star${stars === 1 ? '' : 's'} — spent ${spent} of ${this.level.budget} bolts.`);
     }
   }
@@ -511,6 +533,33 @@ export class Game {
   unlocked(idx) {
     if (idx === 0 || LEVELS[idx].id === 'free') return true;
     return (this.progress[LEVELS[idx - 1].id] || 0) > 0;
+  }
+
+  totalStars() {
+    return LEVELS.reduce((a, l) => a + (this.progress[l.id] || 0), 0);
+  }
+
+  notePlacement(kind) {
+    this.stats.partsPlaced += 1;
+    if (!this.stats.kindsUsed.includes(kind)) this.stats.kindsUsed.push(kind);
+    saveStats(this.stats);
+  }
+
+  recordDelivery() {
+    const s = this.stats;
+    s.deliveries += 1;
+    if (this.cargoIntact) s.perfect += 1;
+    const kinds = new Set(this.blueprint.parts.map((p) => p.kind));
+    s.bestKinds = Math.max(s.bestKinds, kinds.size);
+    const linkTypes = new Set(this.blueprint.links.map((l) => l.type));
+    s.bestLinkTypes = Math.max(s.bestLinkTypes, linkTypes.size);
+    const mass = this.blueprint.parts.reduce((a, p) => a + partDef(p.kind).mass, 0);
+    s.heaviest = Math.max(s.heaviest, Math.round(mass * 10) / 10);
+    if (kinds.has('balloon') || kinds.has('wing')) s.airDeliveries += 1;
+    if (this.level.id === 'explosive') s.explosiveDone = true;
+    const fresh = newlyUnlocked(s, this.totalStars());
+    for (const ach of fresh) this.bannerQueue.push(ach);
+    saveStats(s);
   }
 }
 
