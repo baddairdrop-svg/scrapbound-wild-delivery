@@ -10,9 +10,17 @@ export const PALETTE_X = 10;
 export const PALETTE_Y = 86;
 export const PALETTE_W = 214;
 export const PALETTE_ROW = 36;
+export const PALETTE_COLS = 2;
+export const PALETTE_CELL_W = 104;
+
+export function paletteRows() {
+  return Math.ceil(PARTS.length / PALETTE_COLS);
+}
 
 export function paletteRect(index) {
-  return { x: PALETTE_X, y: PALETTE_Y + index * PALETTE_ROW, w: PALETTE_W, h: 32 };
+  const col = index % PALETTE_COLS;
+  const row = Math.floor(index / PALETTE_COLS);
+  return { x: PALETTE_X + col * (PALETTE_CELL_W + 6), y: PALETTE_Y + row * PALETTE_ROW, w: PALETTE_CELL_W, h: 32 };
 }
 
 export function topButtons(game) {
@@ -634,7 +642,197 @@ function drawBody(ctx, game, body) {
   else if (body.kind === 'tnt') drawTnt(ctx, def.r, body.exploded);
   else if (body.kind === 'weight') drawWeight(ctx, def.w, def.h);
   else if (body.kind === 'float') drawFloat(ctx, def.w, def.h);
+  else if (body.kind === 'engine') drawEngine(ctx, game, body, def.w, def.h);
+  else if (body.kind === 'fan') drawFan(ctx, game, body, def.r);
+  else if (body.kind === 'seat') drawSeat(ctx, def.w, def.h);
+  else if (body.kind === 'brake') drawBrake(ctx, body, def.r);
+  else if (body.kind === 'suspension') drawSuspension(ctx, body, def);
+  else if (body.kind === 'steering') drawSteering(ctx, def.w, def.h);
+  else if (body.kind === 'piston') drawPiston(ctx, body);
   ctx.restore();
+}
+
+function drawEngine(ctx, game, body, w, h) {
+  // Cast block with exhaust stacks, a gauge and a flywheel that spins
+  // while the rig is driving.
+  ctx.fillStyle = '#546e7a';
+  roundRect(ctx, -w / 2, -h / 2, w, h, 5);
+  ctx.fill();
+  ctx.strokeStyle = '#263238';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#37474f';
+  ctx.fillRect(-w / 2 + 5, -h / 2 - 7, 7, 8);
+  ctx.fillRect(-w / 2 + 15, -h / 2 - 7, 7, 8);
+  ctx.fillStyle = '#ffb703';
+  ctx.fillRect(-w / 2 + 4, -3, w - 8, 5);
+  const spinning = game.mode === 'test' && (game.input.left || game.input.right);
+  const a = spinning ? game.time * 14 : 0.6;
+  ctx.strokeStyle = '#eceff1';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(w / 2 - 11, 2, 7, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - 11, 2);
+  ctx.lineTo(w / 2 - 11 + Math.cos(a) * 7, 2 + Math.sin(a) * 7);
+  ctx.stroke();
+  ctx.fillStyle = '#263238';
+  ctx.beginPath();
+  ctx.arc(-w / 2 + 10, 6, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ef476f';
+  ctx.beginPath();
+  ctx.arc(-w / 2 + 10, 6, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  drawBolt(ctx, -w / 2 + 4, -h / 2 + 4, 3);
+  drawBolt(ctx, w / 2 - 4, h / 2 - 4, 3);
+}
+
+function drawFan(ctx, game, body, r) {
+  // Caged fan: ring, three blades that blur-spin under thrust, hub.
+  ctx.fillStyle = '#90a4ae';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#eceff1';
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 4, 0, Math.PI * 2);
+  ctx.fill();
+  const spin = game.mode === 'test' && game.input.thrust ? game.time * 30 : body.spin * 2;
+  ctx.fillStyle = '#4361ee';
+  for (let i = 0; i < 3; i += 1) {
+    const a = spin + (i * Math.PI * 2) / 3;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.ellipse(r * 0.45, 0, r * 0.42, r * 0.2, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.strokeStyle = '#546e7a';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i * Math.PI) / 2 + 0.4;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 4, Math.sin(a) * 4);
+    ctx.lineTo(Math.cos(a) * (r - 3), Math.sin(a) * (r - 3));
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#37474f';
+  ctx.beginPath();
+  ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSeat(ctx, w, h) {
+  // Courier seat: base plate, cushion, backrest and headrest.
+  ctx.fillStyle = '#37474f';
+  ctx.fillRect(-w / 2, h / 2 - 5, w, 5);
+  ctx.fillStyle = '#ef476f';
+  roundRect(ctx, -w / 2 + 2, 0, w - 4, 10, 4);
+  ctx.fill();
+  roundRect(ctx, -w / 2 + 2, -h / 2 + 6, 9, h - 8, 4);
+  ctx.fill();
+  roundRect(ctx, -w / 2 + 1, -h / 2, 11, 9, 3);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillRect(-w / 2 + 5, 2, w - 10, 3);
+  drawBolt(ctx, -w / 2 + 4, h / 2 - 2.5, 2.4);
+  drawBolt(ctx, w / 2 - 4, h / 2 - 2.5, 2.4);
+}
+
+function drawBrake(ctx, body, r) {
+  // Drilled brake disc with a red caliper.
+  ctx.fillStyle = '#b0bec5';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#546e7a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#78909c';
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i * Math.PI) / 3 + body.spin;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ef476f';
+  roundRect(ctx, r * 0.45, -r * 0.75, r * 0.55, r * 0.9, 3);
+  ctx.fill();
+  ctx.fillStyle = '#37474f';
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSuspension(ctx, body, def) {
+  // Plates + coil drawn at the live compressed height.
+  const p0 = body.particles[0];
+  const p3 = body.particles[3];
+  const height = Math.max(14, Math.hypot(p3.x - p0.x, p3.y - p0.y));
+  const w = def.w;
+  ctx.fillStyle = '#37474f';
+  ctx.fillRect(-w / 2 - 3, -height / 2, w + 6, 6);
+  ctx.fillRect(-w / 2 - 3, height / 2 - 6, w + 6, 6);
+  ctx.strokeStyle = '#7c4dff';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(0, -height / 2 + 6);
+  const coils = 5;
+  for (let i = 1; i < coils; i += 1) {
+    const t = i / coils;
+    ctx.lineTo((i % 2 === 0 ? -1 : 1) * (w / 2 - 1), -height / 2 + 6 + (height - 12) * t);
+  }
+  ctx.lineTo(0, height / 2 - 6);
+  ctx.stroke();
+  drawBolt(ctx, 0, -height / 2 + 3, 3);
+  drawBolt(ctx, 0, height / 2 - 3, 3);
+}
+
+function drawSteering(ctx, w, h) {
+  // Steering wheel on a column.
+  ctx.fillStyle = '#37474f';
+  ctx.fillRect(-3, 2, 6, h / 2 - 2);
+  ctx.strokeStyle = '#263238';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, -2, Math.min(w, h) * 0.42, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  for (const a of [Math.PI / 2, Math.PI / 2 + 2.1, Math.PI / 2 - 2.1]) {
+    ctx.beginPath();
+    ctx.moveTo(0, -2);
+    ctx.lineTo(Math.cos(a) * Math.min(w, h) * 0.42, -2 + Math.sin(a) * Math.min(w, h) * 0.42);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffb703';
+  ctx.beginPath();
+  ctx.arc(0, -2, 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawPiston(ctx, body) {
+  // Cylinder + rod drawn at the live extended length (local X = axis).
+  const [a, b] = body.particles;
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const cyl = Math.min(len * 0.55, 30);
+  ctx.fillStyle = '#546e7a';
+  roundRect(ctx, -len / 2, -9, cyl, 18, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#263238';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#ffb703';
+  ctx.fillRect(-len / 2 + cyl - 5, -9, 5, 18);
+  ctx.fillStyle = '#eceff1';
+  ctx.fillRect(-len / 2 + cyl, -4, len - cyl, 8);
+  ctx.fillStyle = '#37474f';
+  ctx.fillRect(len / 2 - 6, -8, 6, 16);
+  ctx.fillRect(-len / 2, -8, 6, 16);
+  drawBolt(ctx, -len / 2 + 3, 0, 3);
+  drawBolt(ctx, len / 2 - 3, 0, 3);
 }
 
 function drawWood(ctx, w, h) {
@@ -1016,12 +1214,15 @@ function drawPip(ctx, game) {
   let lean = 0;
   let lookX = 0;
   let falling = false;
-  if (game.mode === 'test' && game.crateBody) {
-    const c = bodyCenter(game.crateBody);
+  if (game.mode === 'test' && (game.seatBody || game.crateBody)) {
+    // A Driver Seat part is Pip's proper perch; without one he rides
+    // the crate as before.
+    const ride = game.seatBody || game.crateBody;
+    const c = bodyCenter(ride);
     x = c.x;
-    y = c.y - 42;
-    lean = clamp(bodyAngle(game.crateBody), -0.5, 0.5) * 0.7;
-    const p = game.crateBody.particles[0];
+    y = c.y - (game.seatBody ? 30 : 42);
+    lean = clamp(bodyAngle(ride), -0.5, 0.5) * 0.7;
+    const p = ride.particles[0];
     lookX = clamp((p.x - p.px) * 0.35, -2.2, 2.2);
     falling = p.y - p.py > 7;
   }
@@ -1030,8 +1231,9 @@ function drawPip(ctx, game) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(lean);
-  // Courier seat: cushion + backrest under Pip when riding the crate.
-  if (game.mode === 'test' && game.crateBody) {
+  // Courier cushion under Pip when riding the crate (a real Driver
+  // Seat part draws its own seat instead).
+  if (game.mode === 'test' && game.crateBody && !game.seatBody) {
     ctx.fillStyle = '#ef476f';
     roundRect(ctx, -15, 12, 30, 8, 4);
     ctx.fill();
@@ -1238,7 +1440,7 @@ function drawButton(ctx, b, color) {
 
 function drawPalette(ctx, game) {
   ctx.fillStyle = 'rgba(255,247,230,0.96)';
-  roundRect(ctx, 6, 70, PALETTE_W + 12, PARTS.length * PALETTE_ROW + 86, 12);
+  roundRect(ctx, 6, 70, PALETTE_W + 12, paletteRows() * PALETTE_ROW + 102, 12);
   ctx.fill();
   ctx.strokeStyle = 'rgba(0,0,0,0.2)';
   ctx.stroke();
@@ -1256,27 +1458,31 @@ function drawPalette(ctx, game) {
     ctx.stroke();
     // Hotkey badge so the shortcut reads at a glance on small screens.
     ctx.fillStyle = active ? '#9c6644' : '#4361ee';
-    roundRect(ctx, r.x + 5, r.y + 6, 19, 18, 5);
+    roundRect(ctx, r.x + 4, r.y + 7, 17, 18, 5);
     ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.font = '900 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(def.key, r.x + 14.5, r.y + 19);
+    ctx.fillText(def.key, r.x + 12.5, r.y + 20);
     ctx.textAlign = 'left';
     ctx.fillStyle = COLORS.ink;
-    ctx.font = '700 14px system-ui, sans-serif';
-    ctx.fillText(def.name, r.x + 30, r.y + 15);
-    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.font = '700 12px system-ui, sans-serif';
+    let label = def.name;
+    while (label.length > 4 && ctx.measureText(label).width > r.w - 27) label = label.slice(0, -1);
+    ctx.fillText(label, r.x + 25, r.y + 14);
+    ctx.font = '600 11px system-ui, sans-serif';
     ctx.fillStyle = '#6d4c41';
-    ctx.fillText(`${def.cost} bolts · ${def.blurb}`, r.x + 30, r.y + 29);
+    ctx.fillText(`${def.cost} bolts`, r.x + 25, r.y + 28);
   });
-  const ly = PALETTE_Y + PARTS.length * PALETTE_ROW + 8;
+  const ly = PALETTE_Y + paletteRows() * PALETTE_ROW + 8;
+  const sel = PARTS.find((p) => p.id === game.editor.selectedKind);
   ctx.fillStyle = COLORS.ink;
   ctx.font = '900 12px system-ui, sans-serif';
-  ctx.fillText(`Link: ${game.editor.linkType.toUpperCase()} (click 2 parts)`, 14, ly + 12);
+  if (sel) ctx.fillText(`${sel.name}: ${sel.blurb}`, 14, ly + 12);
+  ctx.fillText(`Link: ${game.editor.linkType.toUpperCase()} (click 2 parts)`, 14, ly + 28);
   ctx.font = '600 11px system-ui, sans-serif';
-  ctx.fillText('R rotate · Z undo · Space TEST', 14, ly + 28);
-  ctx.fillText('Right-click erases · drag moves', 14, ly + 44);
+  ctx.fillText('R rotate · Z undo · Space TEST', 14, ly + 44);
+  ctx.fillText('Right-click erases · drag moves', 14, ly + 60);
 }
 
 function drawDriveButtons(ctx, game) {

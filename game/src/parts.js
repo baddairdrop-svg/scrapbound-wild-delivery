@@ -2,7 +2,7 @@
 // cost in scrap bolts, a mass, and a job in the vehicle. Nothing here is
 // decorative: wheels roll, motors push, rockets thrust, balloons lift,
 // wings glide, floats bob and TNT goes off on a hard landing.
-import { Particle, LINK_WELD } from './physics.js';
+import { Particle, LINK_WELD, LINK_SPRING } from './physics.js';
 
 export const PARTS = [
   { id: 'woodblock', name: 'Wood Block', key: '1', cost: 30, w: 44, h: 44, mass: 1.1, friction: 0.55, buoyancy: 0.85, blurb: 'Light frame block' },
@@ -20,6 +20,13 @@ export const PARTS = [
   { id: 'tnt', name: 'TNT Barrel', key: 'T', cost: 60, r: 20, mass: 1.1, friction: 0.5, buoyancy: 0.7, blurb: 'Boom on hard hits' },
   { id: 'weight', name: 'Weight', key: 'G', cost: 25, w: 30, h: 30, mass: 4.5, friction: 0.6, buoyancy: 0.15, blurb: 'Ballast, low and heavy' },
   { id: 'float', name: 'Float', key: 'F', cost: 45, w: 84, h: 20, mass: 0.5, friction: 0.35, buoyancy: 2.2, blurb: 'Boat hull piece' },
+  { id: 'engine', name: 'Engine', key: 'N', cost: 120, w: 44, h: 32, mass: 2.2, friction: 0.5, buoyancy: 0.3, blurb: 'Powers linked wheels' },
+  { id: 'fan', name: 'Fan', key: 'V', cost: 90, r: 20, mass: 0.9, friction: 0.3, buoyancy: 0.7, blurb: 'Air thrust with W' },
+  { id: 'seat', name: 'Driver Seat', key: 'C', cost: 40, w: 32, h: 30, mass: 0.6, friction: 0.6, buoyancy: 0.8, blurb: 'Pip rides here' },
+  { id: 'brake', name: 'Brake', key: 'X', cost: 50, r: 15, mass: 0.5, friction: 0.9, buoyancy: 0.5, blurb: 'Strong stop with S' },
+  { id: 'suspension', name: 'Suspension', key: 'U', cost: 70, w: 18, h: 40, mass: 0.8, friction: 0.4, buoyancy: 0.6, blurb: 'Absorbs bumps' },
+  { id: 'steering', name: 'Steering', key: 'J', cost: 60, w: 36, h: 22, mass: 0.5, friction: 0.4, buoyancy: 0.7, blurb: 'A/D tilts in air' },
+  { id: 'piston', name: 'Piston', key: 'I', cost: 80, w: 20, h: 46, mass: 1.0, friction: 0.4, buoyancy: 0.5, blurb: 'Extends with W' },
 ];
 
 export const LINK_TOOLS = [
@@ -90,8 +97,57 @@ function makeBody(def, particles, x, y, angle) {
   return body;
 }
 
+// Suspension: rigid top/bottom plates joined by soft spring edges, so a
+// wheel hung under it can travel and soak up bumps instead of bouncing
+// the whole rig. Real spring constraints, not a visual trick.
+function suspensionBody(world, def, x, y, angle) {
+  const hw = def.w / 2;
+  const hh = def.h / 2;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const corners = [
+    [-hw, -hh],
+    [hw, -hh],
+    [hw, hh],
+    [-hw, hh],
+  ].map(([lx, ly]) => world.addParticle(new Particle(x + lx * cos - ly * sin, y + lx * sin + ly * cos, def.mass / 4, 6, def.friction)));
+  const body = makeBody(def, corners, x, y, angle);
+  const link = (a, b, type, strain) => {
+    const c = world.linkBetween(a, b, type, strain);
+    c.internal = true;
+    body.constraints.push(c);
+  };
+  link(corners[0], corners[1], LINK_WELD, 1.2); // top plate
+  link(corners[3], corners[2], LINK_WELD, 1.2); // bottom plate
+  link(corners[0], corners[3], LINK_SPRING, 2.5); // left spring
+  link(corners[1], corners[2], LINK_SPRING, 2.5); // right spring
+  link(corners[0], corners[2], LINK_SPRING, 2.5); // diagonal springs
+  link(corners[1], corners[3], LINK_SPRING, 2.5);
+  return body;
+}
+
+// Piston: two end particles on one internal constraint whose rest length
+// the game extends while W is held — a real linear actuator that pushes
+// whatever it is bolted between.
+function pistonBody(world, def, x, y, angle) {
+  const hh = def.h / 2;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const top = world.addParticle(new Particle(x - -hh * sin, y + -hh * cos, def.mass / 2, 8, def.friction));
+  const bottom = world.addParticle(new Particle(x - hh * sin, y + hh * cos, def.mass / 2, 8, def.friction));
+  const body = makeBody(def, [top, bottom], x, y, angle);
+  const c = world.linkBetween(top, bottom, LINK_WELD, 3.0);
+  c.internal = true;
+  body.constraints.push(c);
+  body.pistonConstraint = c;
+  body.pistonRest0 = c.rest;
+  return body;
+}
+
 export function createPart(world, kind, x, y, angle) {
   const def = partDef(kind);
+  if (def.id === 'suspension') return suspensionBody(world, def, x, y, angle);
+  if (def.id === 'piston') return pistonBody(world, def, x, y, angle);
   if (def.r) return discBody(world, def, x, y, angle);
   return boxBody(world, def, x, y, angle);
 }

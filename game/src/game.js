@@ -67,12 +67,15 @@ export class Game {
   buildWorld(frozen) {
     this.world = new PhysicsWorld(this.terrain);
     this.bodies = [];
+    this.crateBody = null;
+    this.seatBody = null;
     this.blueprint.parts.forEach((item) => {
       const body = createPart(this.world, item.kind, item.x, item.y, item.angle || 0);
       body.bornAt = this.time;
       if (frozen) for (const p of body.particles) p.frozen = true;
       this.bodies.push(body);
       if (item.kind === 'crate') this.crateBody = body;
+      if (item.kind === 'seat') this.seatBody = body;
     });
     for (const link of this.blueprint.links) {
       const a = this.bodies[link.a];
@@ -146,6 +149,68 @@ export class Game {
     return this.editor.budgetOf(this.blueprint);
   }
 
+  // Which wheels are powered (same connected rig as an engine), which
+  // are braked, and which rigs have steering. Recomputed each step from
+  // the live constraint graph, so snapping a link really cuts power.
+  computePower() {
+    this.poweredWheels = new Set();
+    this.brakedWheels = new Set();
+    this.steerRigs = [];
+    if (!this.world) return;
+    const adj = new Map();
+    for (const b of this.bodies) adj.set(b, new Set());
+    for (const c of this.world.constraints) {
+      if (!c.alive || !c.a.body || !c.b.body || c.a.body === c.b.body) continue;
+      if (adj.has(c.a.body) && adj.has(c.b.body)) {
+        adj.get(c.a.body).add(c.b.body);
+        adj.get(c.b.body).add(c.a.body);
+      }
+    }
+    const seen = new Set();
+    for (const start of this.bodies) {
+      if (seen.has(start)) continue;
+      const comp = [];
+      const stack = [start];
+      seen.add(start);
+      while (stack.length) {
+        const b = stack.pop();
+        comp.push(b);
+        for (const nb of adj.get(b) || []) {
+          if (!seen.has(nb)) {
+            seen.add(nb);
+            stack.push(nb);
+          }
+        }
+      }
+      const hasEngine = comp.some((b) => b.kind === 'engine');
+      const hasBrake = comp.some((b) => b.kind === 'brake');
+      const hasSteering = comp.some((b) => b.kind === 'steering');
+      for (const b of comp) {
+        if (b.kind === 'wheel' || b.kind === 'bigwheel' || b.kind === 'motorwheel') {
+          if (hasEngine) this.poweredWheels.add(b);
+          if (hasBrake) this.brakedWheels.add(b);
+        }
+      }
+      if (hasSteering) this.steerRigs.push(comp);
+    }
+  }
+
+  // Brake part: locked wheels — kill most of their rolling velocity
+  // while S is held and the wheel touches ground, before and after the
+  // physics step, so the rig stops fast and holds on slopes instead
+  // of creeping (the plain S brake fades as speed drops).
+  clampBrakes() {
+    if (!this.input.brake || !this.brakedWheels) return;
+    for (const b of this.brakedWheels) {
+      for (const p of b.particles) {
+        if (!p.touching) continue;
+        p.px = p.x - (p.x - p.px) * 0.2;
+        p.py = p.y - (p.y - p.py) * 0.85;
+      }
+      b.spinVel = 0;
+    }
+  }
+
   forcesFor(particle) {
     const body = particle.body;
     if (!body || this.mode !== 'test') return null;
@@ -153,8 +218,23 @@ export class Game {
     let fy = 0;
     const drive = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
     if (body.kind === 'motorwheel' && particle.touching && drive !== 0 && !this.input.brake) {
-      fx += drive * 2600 * body.def.mass;
-      body.spinVel = drive * 9;
+      const boost = this.poweredWheels && this.poweredWheels.has(body) ? 1.45 : 1;
+      fx += drive * 2600 * boost * body.def.mass;
+      body.spinVel = drive * 9 * boost;
+    }
+    if ((body.kind === 'wheel' || body.kind === 'bigwheel') && particle.touching && drive !== 0 && !this.input.brake
+      && this.poweredWheels && this.poweredWheels.has(body)) {
+      // An engine in the rig turns plain wheels into driven wheels.
+      fx += drive * 1500 * body.def.mass;
+      body.spinVel = drive * 7;
+    }
+    if (body.kind === 'fan' && this.input.thrust && !particle.inWater) {
+      // Fan: pure air thrust along its facing, no lift, no fuel.
+      const ang = bodyAngle(body);
+      const power = 1700 * body.def.mass;
+      fx += Math.cos(ang) * power;
+      fy += Math.sin(ang) * power;
+      body.spinVel = 26;
     }
     if (body.kind === 'balloon' && !body.popped) {
       fy -= 1500 * body.def.mass * 1.35;
@@ -182,6 +262,11 @@ export class Game {
     if (this.input.brake && particle.touching) {
       const v = particle.velocity(STEP);
       fx += -v.vx * 6 * body.def.mass;
+      if (this.brakedWheels && this.brakedWheels.has(body)) {
+        // A brake part in the rig clamps its wheels far harder.
+        fx += -v.vx * 16 * body.def.mass;
+        body.spinVel = 0;
+      }
     }
     if (fx === 0 && fy === 0) return null;
     return { fx, fy };
@@ -194,7 +279,40 @@ export class Game {
     const sub = dt * scale;
     this.time += sub;
     this.world.clearEvents();
+    this.computePower();
+    // Pistons extend while W is held, retract when released.
+    for (const body of this.bodies) {
+      if (body.kind === 'piston' && body.pistonConstraint) {
+        const target = body.pistonRest0 * (this.input.thrust ? 1.7 : 1);
+        body.pistonConstraint.rest += (target - body.pistonConstraint.rest) * 0.18;
+      }
+    }
+    // Steering: A/D also twists the whole rig, so a flying or falling
+    // vehicle can be levelled or flipped on purpose.
+    const drive = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
+    if (drive !== 0 && this.steerRigs) {
+      for (const comp of this.steerRigs) {
+        let cx = 0;
+        let cy = 0;
+        let n = 0;
+        for (const b of comp) for (const p of b.particles) { cx += p.x; cy += p.y; n += 1; }
+        if (!n) continue;
+        cx /= n;
+        cy /= n;
+        for (const b of comp) {
+          for (const p of b.particles) {
+            if (p.frozen) continue;
+            const dx = p.x - cx;
+            const dy = p.y - cy;
+            p.px -= -dy * 0.006 * drive;
+            p.py -= dx * 0.006 * drive;
+          }
+        }
+      }
+    }
+    this.clampBrakes();
     this.world.step(sub, (p) => this.forcesFor(p));
+    this.clampBrakes();
     this.handleEvents();
     this.spawnMotionFx();
     this.updateParticles(sub);
