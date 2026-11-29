@@ -196,6 +196,7 @@ export class Game {
     this.world.clearEvents();
     this.world.step(sub, (p) => this.forcesFor(p));
     this.handleEvents();
+    this.spawnMotionFx();
     this.updateParticles(sub);
     this.updateCamera(sub);
     this.checkDelivery();
@@ -204,13 +205,16 @@ export class Game {
   handleEvents() {
     for (const ev of this.world.events) {
       if (ev.type === 'snap') {
-        this.burst(ev.x, ev.y, 10, '#c9a35c', 160);
+        this.burst(ev.x, ev.y, 10, '#c9a35c', 170, 'splinter');
+        this.burst(ev.x, ev.y, 5, '#ffe66d', 210, 'spark');
+        this.puff(ev.x, ev.y, 4, 'rgba(190,160,120,0.55)', 'dust');
         this.word(ev.x, ev.y, 'SNAP!', '#e76f51');
         if (this.onSound) this.onSound('snap');
       }
       if (ev.type === 'impact') {
         const kind = ev.body.kind;
-        this.burst(ev.x, ev.y, 6, '#d9c7a7', 110);
+        this.puff(ev.x, ev.y, 5, 'rgba(196,164,120,0.5)', 'dust');
+        this.burst(ev.x, ev.y, 4, kind === 'steelblock' || kind === 'beam' ? '#cfd8dc' : '#d9c7a7', 120, 'chip');
         if (this.onSound) this.onSound(kind === 'steelblock' || kind === 'beam' ? 'metal' : 'wood');
         if (kind === 'tnt' && ev.power > 520 && !ev.body.exploded) this.explode(ev.body);
         if (kind === 'crate' && ev.power > 780) this.cargoIntact = false;
@@ -227,8 +231,9 @@ export class Game {
     body.exploded = true;
     const c = bodyCenter(body);
     this.shake = 14;
-    this.burst(c.x, c.y, 42, '#ff8c42', 340);
-    this.burst(c.x, c.y, 24, '#6c757d', 200);
+    this.burst(c.x, c.y, 42, '#ff8c42', 340, 'spark');
+    this.burst(c.x, c.y, 16, '#ffe66d', 260, 'spark');
+    this.puff(c.x, c.y - 8, 14, 'rgba(90,90,90,0.55)', 'smoke');
     this.word(c.x, c.y, 'BOOM!', '#ef476f');
     if (this.onSound) this.onSound('boom');
     for (const p of this.world.particles) {
@@ -243,11 +248,27 @@ export class Game {
     }
   }
 
-  burst(x, y, n, color, speed) {
+  burst(x, y, n, color, speed, kind) {
     for (let i = 0; i < n; i += 1) {
       const a = Math.random() * Math.PI * 2;
       const s = (0.3 + Math.random() * 0.7) * speed;
-      this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: 0.5 + Math.random() * 0.6, color, size: 2 + Math.random() * 4 });
+      this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: 0.5 + Math.random() * 0.6, color, size: 2 + Math.random() * 4, kind: kind || 'chip' });
+    }
+    if (this.particles.length > 420) this.particles.splice(0, this.particles.length - 420);
+  }
+
+  puff(x, y, n, color, kind) {
+    for (let i = 0; i < n; i += 1) {
+      this.particles.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 6,
+        vx: (Math.random() - 0.5) * 46,
+        vy: -14 - Math.random() * 26,
+        life: 0.45 + Math.random() * 0.5,
+        color,
+        size: 5 + Math.random() * 7,
+        kind,
+      });
     }
     if (this.particles.length > 420) this.particles.splice(0, this.particles.length - 420);
   }
@@ -257,10 +278,35 @@ export class Game {
     if (this.words.length > 8) this.words.shift();
   }
 
+  // Ambient motion effects: dust kicked up by rolling wheels and splashes
+  // where bodies meet water. Purely visual; physics is untouched.
+  spawnMotionFx() {
+    for (const body of this.bodies) {
+      const p = body.particles[0];
+      if (!p) continue;
+      if (body.kind === 'wheel' || body.kind === 'bigwheel' || body.kind === 'motorwheel') {
+        if (p.touching && bodySpeed(body, STEP) > 65 && Math.random() < 0.4) {
+          this.puff(p.x, p.y + (body.def.r || 20) - 4, 1, 'rgba(196,164,120,0.45)', 'dust');
+        }
+      }
+      if (p.inWater && bodySpeed(body, STEP) > 150 && Math.random() < 0.22) {
+        this.burst(p.x, this.level.waterY - 4, 3, '#bde0fe', 130, 'splash');
+      }
+    }
+  }
+
   updateParticles(dt) {
     for (const p of this.particles) {
       p.life -= dt;
-      p.vy += 420 * dt;
+      if (p.kind === 'dust' || p.kind === 'smoke') {
+        p.vy -= 26 * dt;
+        p.vx *= 0.985;
+        p.size += 16 * dt;
+      } else if (p.kind === 'splash') {
+        p.vy += 520 * dt;
+      } else {
+        p.vy += 420 * dt;
+      }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
     }
@@ -294,8 +340,9 @@ export class Game {
       if (this.cargoIntact) stars += 1;
       this.resultStars = stars;
       this.mode = 'result';
-      this.burst(flag.x, flag.y - 30, 60, '#06d6a0', 300);
-      this.burst(flag.x, flag.y - 30, 40, '#ffd166', 240);
+      this.burst(flag.x, flag.y - 30, 46, '#06d6a0', 300, 'confetti');
+      this.burst(flag.x, flag.y - 30, 34, '#ffd166', 250, 'confetti');
+      this.burst(flag.x, flag.y - 30, 24, '#ef476f', 220, 'confetti');
       if (this.onSound) this.onSound('win');
       const prev = this.progress[this.level.id] || 0;
       if (stars > prev) this.progress[this.level.id] = stars;
