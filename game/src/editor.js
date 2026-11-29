@@ -45,7 +45,11 @@ export class Editor {
     return JSON.parse(this.redoStack.pop());
   }
 
-  place(blueprint, kind, x, y, angle) {
+  place(blueprint, kind, x, y, angle, budget) {
+    // Hard budget cap: a part that would push the rig over the level
+    // budget is refused (returns -1). Free Build passes its huge
+    // budget, so it stays effectively unlimited.
+    if (budget != null && this.budgetOf(blueprint) + partDef(kind).cost > budget) return -1;
     const item = { kind, x: this.snap(x), y: this.snap(y), angle: angle || 0 };
     blueprint.parts.push(item);
     const idx = blueprint.parts.length - 1;
@@ -83,9 +87,10 @@ export class Editor {
     this.selection.delete(idx);
   }
 
-  duplicate(blueprint, idx) {
+  duplicate(blueprint, idx, budget) {
     const src = blueprint.parts[idx];
     if (!src) return -1;
+    if (budget != null && this.budgetOf(blueprint) + partDef(src.kind).cost > budget) return -1;
     blueprint.parts.push({ kind: src.kind, x: src.x + GRID, y: src.y - GRID, angle: src.angle });
     const nIdx = blueprint.parts.length - 1;
     this.autoLink(blueprint, nIdx);

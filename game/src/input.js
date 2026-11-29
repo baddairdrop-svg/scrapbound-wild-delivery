@@ -216,8 +216,19 @@ export class Input {
       this.drag = { lx: w.x, ly: w.y, moved: false };
       return;
     }
+    const def = PARTS.find((p) => p.id === ed.selectedKind);
+    if (def && g.budgetSpent() + def.cost > g.level.budget) {
+      g.say(`Over budget! ${def.name} costs ${def.cost} — only ${g.level.budget - g.budgetSpent()} bolts left. Remove a part first.`);
+      this.sound.play('click');
+      return;
+    }
     ed.pushUndo(g.blueprint);
-    const idx = ed.place(g.blueprint, ed.selectedKind, w.x, w.y, ed.angle);
+    const idx = ed.place(g.blueprint, ed.selectedKind, w.x, w.y, ed.angle, g.level.budget);
+    if (idx < 0) {
+      g.say('Over budget! Remove a part first.');
+      this.sound.play('click');
+      return;
+    }
     ed.selection.clear();
     ed.selection.add(idx);
     g.buildWorld(true);

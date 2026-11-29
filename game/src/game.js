@@ -131,6 +131,11 @@ export class Game {
   }
 
   startTest() {
+    if (this.level.id !== 'free' && this.budgetSpent() > this.level.budget) {
+      this.say(`Over budget: ${this.budgetSpent()} / ${this.level.budget} bolts. Remove parts before testing.`);
+      if (this.onSound) this.onSound('click');
+      return;
+    }
     this.buildWorld(false);
     this.mode = 'test';
     this.time = 0;
@@ -484,6 +489,11 @@ export class Game {
     this.editor.pushUndo(this.blueprint);
     this.blueprint = JSON.parse(JSON.stringify(bp));
     this.buildWorld(true);
+    // Loading is always allowed so the player can edit down; TEST
+    // stays blocked while the rig is over this level's budget.
+    if (this.level.id !== 'free' && this.budgetSpent() > this.level.budget) {
+      this.say(`Loaded rig is over budget (${this.budgetSpent()} / ${this.level.budget}). Remove parts before testing.`);
+    }
     return true;
   }
 

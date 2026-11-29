@@ -1400,7 +1400,10 @@ function drawHud(ctx, game) {
   const spent = game.budgetSpent();
   const budgetText = game.level.id === 'free' ? `Spent ${spent} bolts (unlimited)` : `Budget ${spent} / ${game.level.budget} bolts · par ${game.level.par}`;
   const levelLine = `${game.level.name} · ${budgetText}`;
+  const overBudget = game.level.id !== 'free' && spent > game.level.budget;
+  ctx.fillStyle = overBudget ? '#c0392b' : COLORS.ink;
   ctx.fillText(levelLine, 200, 52);
+  ctx.fillStyle = COLORS.ink;
   const levelLineW = ctx.measureText(levelLine).width;
   const stars = game.mode === 'result' ? game.resultStars : game.progress[game.level.id] || 0;
   ctx.textAlign = 'right';
@@ -1471,7 +1474,8 @@ function drawPalette(ctx, game) {
     while (label.length > 4 && ctx.measureText(label).width > r.w - 27) label = label.slice(0, -1);
     ctx.fillText(label, r.x + 25, r.y + 14);
     ctx.font = '600 11px system-ui, sans-serif';
-    ctx.fillStyle = '#6d4c41';
+    const remaining = game.level.budget - game.budgetSpent();
+    ctx.fillStyle = def.cost > remaining ? '#c0392b' : '#6d4c41';
     ctx.fillText(`${def.cost} bolts`, r.x + 25, r.y + 28);
   });
   const ly = PALETTE_Y + paletteRows() * PALETTE_ROW + 8;
