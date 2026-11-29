@@ -1558,7 +1558,7 @@ function drawMenu(ctx, game) {
   ctx.fillText('Click PLAY, or press Enter. L opens levels, F is Free Build.', 640, 314);
   drawButton(ctx, { id: 'play', label: '▶ PLAY', x: 520, y: 340, w: 240, h: 54 }, '#06d6a0');
   drawButton(ctx, { id: 'free', label: 'FREE BUILD', x: 520, y: 404, w: 240, h: 48 }, '#4361ee');
-  const totalStars = Object.values(game.progress).reduce((a, b) => a + b, 0);
+  const totalStars = LEVELS.reduce((a, l) => a + (game.progress[l.id] || 0), 0);
   // drawButton leaves fillStyle white for its label; reset to ink so this
   // line stays readable on the paper panel.
   ctx.fillStyle = COLORS.ink;

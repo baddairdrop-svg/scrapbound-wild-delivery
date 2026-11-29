@@ -514,12 +514,29 @@ export class Game {
   }
 }
 
+// Campaign rename migration (P3): the old 6-level ids hills2/canyon2/
+// islands2 were replaced by bridge/high/ultimate. Carry any stars the
+// player earned on those levels over to their closest successors so
+// no progress is silently lost, then drop the retired keys.
+const RENAMED_LEVELS = { hills2: 'bridge', canyon2: 'high', islands2: 'ultimate' };
+
 function loadProgress() {
+  let progress;
   try {
-    return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+    progress = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
   } catch {
     return {};
   }
+  let migrated = false;
+  for (const [oldId, newId] of Object.entries(RENAMED_LEVELS)) {
+    if (progress[oldId]) {
+      progress[newId] = Math.max(progress[newId] || 0, progress[oldId]);
+      delete progress[oldId];
+      migrated = true;
+    }
+  }
+  if (migrated) saveProgress(progress);
+  return progress;
 }
 
 function saveProgress(progress) {
