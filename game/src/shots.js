@@ -70,7 +70,7 @@ export function stageShot(game, shot) {
   game.particles.length = 0;
   game.words.length = 0;
   if (shot === 'cover') {
-    game.loadLevel(4);
+    game.loadLevel(10);
     game.blueprint = vehicleBlueprint('flyer');
     game.startTest();
     game.input.thrust = true;
@@ -112,7 +112,7 @@ export function stageShot(game, shot) {
     return;
   }
   if (shot === 'crash') {
-    game.loadLevel(2);
+    game.loadLevel(6);
     game.blueprint = vehicleBlueprint('rocket');
     game.startTest();
     game.input.thrust = true;
