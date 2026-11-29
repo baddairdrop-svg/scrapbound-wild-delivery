@@ -4,7 +4,7 @@
 import { VIEW_W, VIEW_H, clamp } from './config.js';
 import { PARTS } from './parts.js';
 import { LEVELS } from './terrain.js';
-import { paletteRect, topButtons, driveButtons, PALETTE_X, PALETTE_W } from './render.js';
+import { paletteRect, levelButtonRect, topButtons, driveButtons, PALETTE_X, PALETTE_W } from './render.js';
 
 export class Input {
   constructor(canvas, game, sound) {
@@ -125,7 +125,7 @@ export class Input {
       }
       if (g.mode === 'levels') {
         for (let i = 0; i < LEVELS.length; i += 1) {
-          if (this.hit({ x: 330, y: 196 + i * 52, w: 620, h: 44 }, x, y) && g.unlocked(i)) {
+          if (this.hit(levelButtonRect(i), x, y) && g.unlocked(i)) {
             g.loadLevel(i);
             this.sound.play('click');
             return true;

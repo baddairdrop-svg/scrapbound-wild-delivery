@@ -66,6 +66,7 @@ export class Game {
 
   buildWorld(frozen) {
     this.world = new PhysicsWorld(this.terrain);
+    this.world.wind = this.level.wind || 0;
     this.bodies = [];
     this.crateBody = null;
     this.seatBody = null;
@@ -96,6 +97,16 @@ export class Game {
           if (!linked) this.connectBodies(this.bodies[i], this.bodies[j], 'weld');
         }
       }
+    }
+    // Pre-placed level obstacles (e.g. TNT barrels): real bodies that
+    // collide and explode, but never part of the player's blueprint
+    // or budget.
+    for (const ob of this.level.obstacles || []) {
+      const body = createPart(this.world, ob.kind, ob.x, ob.y, 0);
+      body.obstacle = true;
+      body.bornAt = this.time;
+      if (frozen) for (const p of body.particles) p.frozen = true;
+      this.bodies.push(body);
     }
   }
 

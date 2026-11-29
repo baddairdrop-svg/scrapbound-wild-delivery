@@ -153,6 +153,10 @@ export class PhysicsWorld {
         // Ground friction: bleed horizontal motion, keep a little roll.
         const vx = p.x - p.px;
         p.px = p.x - vx * (1 - p.friction);
+        // Deep sand zones drag hard: wheels sink and lose momentum.
+        if (this.terrain.sandAt && this.terrain.sandAt(p.x)) {
+          p.px = p.x - (p.x - p.px) * 0.45;
+        }
         p.touching = true;
         if (impact > 260 && p.body) {
           this.events.push({ type: 'impact', body: p.body, x: p.x, y: p.y, power: impact });

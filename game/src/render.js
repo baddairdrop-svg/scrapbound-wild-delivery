@@ -85,6 +85,24 @@ function drawSky(ctx, game, pal) {
   ctx.beginPath();
   ctx.arc(1120, 96, 74, 0, Math.PI * 2);
   ctx.fill();
+  // Wind streaks on windy levels: fast pale dashes blowing against
+  // the direction of travel so the headwind is visible.
+  if (game.level.wind) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 2.5;
+    const dir = game.level.wind < 0 ? -1 : 1;
+    for (let i = 0; i < 7; i += 1) {
+      const y = 120 + i * 62;
+      const speed = 260 + i * 30;
+      let x = ((game.time * speed * dir + i * 340) % (VIEW_W + 240)) - 120;
+      if (x < -120) x += VIEW_W + 240;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + dir * 46, y);
+      ctx.stroke();
+    }
+  }
+  ctx.fill();
   const t = game.time;
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   for (const cloud of game.terrain.decor.clouds) {
@@ -205,6 +223,26 @@ function drawTerrain(ctx, game, pal) {
       ctx.fillStyle = 'rgba(255,180,200,0.7)';
       ctx.beginPath();
       ctx.ellipse(x + 20, gy + 6, 3.4, 2, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Deep sand zones: pale loose-sand band along the surface so players
+  // can see where the drag is.
+  for (const z of game.level.sandZones || []) {
+    ctx.strokeStyle = 'rgba(250,230,180,0.85)';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    for (let x = z.x1; x <= z.x2; x += 40) {
+      const gy = game.terrain.heightAt(x);
+      if (x === z.x1) ctx.moveTo(x, gy - 2);
+      else ctx.lineTo(x, gy - 2);
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(180,140,80,0.6)';
+    for (let x = z.x1 + 20; x < z.x2; x += 55) {
+      const h1 = Math.abs(Math.sin(x * 7.13) * 29173.1) % 1;
+      ctx.beginPath();
+      ctx.ellipse(x + h1 * 20, game.terrain.heightAt(x) - 3, 6 + h1 * 6, 2.5, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -1525,7 +1563,14 @@ function drawMenu(ctx, game) {
   // line stays readable on the paper panel.
   ctx.fillStyle = COLORS.ink;
   ctx.font = '700 15px system-ui, sans-serif';
-  ctx.fillText(`Stars collected: ${totalStars} / 18`, 640, 492);
+  ctx.fillText(`Stars collected: ${totalStars} / ${(LEVELS.length - 1) * 3}`, 640, 492);
+}
+
+export function levelButtonRect(i) {
+  const perCol = Math.ceil(LEVELS.length / 2);
+  const col = Math.floor(i / perCol);
+  const row = i % perCol;
+  return { x: 310 + col * 340, y: 196 + row * 46, w: 320, h: 40 };
 }
 
 function drawLevels(ctx, game) {
@@ -1539,20 +1584,20 @@ function drawLevels(ctx, game) {
   ctx.font = '900 28px system-ui, sans-serif';
   ctx.fillText('CHOOSE A DELIVERY', 640, 168);
   LEVELS.forEach((level, i) => {
-    const y = 196 + i * 52;
+    const r = levelButtonRect(i);
     const locked = !game.unlocked(i);
     ctx.fillStyle = i === game.levelIdx ? '#ffd166' : '#fff';
-    roundRect(ctx, 330, y, 620, 44, 10);
+    roundRect(ctx, r.x, r.y, r.w, r.h, 10);
     ctx.fill();
     ctx.strokeStyle = '#cfd8dc';
     ctx.stroke();
     ctx.fillStyle = locked ? '#90a4ae' : COLORS.ink;
-    ctx.font = '800 16px system-ui, sans-serif';
+    ctx.font = '800 15px system-ui, sans-serif';
     ctx.textAlign = 'left';
     const stars = game.progress[level.id] || 0;
-    ctx.fillText(`${level.name} ${locked ? '🔒' : ''}`, 350, y + 28);
+    ctx.fillText(`${level.name} ${locked ? '🔒' : ''}`, r.x + 14, r.y + 26);
     ctx.textAlign = 'right';
-    ctx.fillText(level.id === 'free' ? 'unlimited' : `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`, 930, y + 28);
+    ctx.fillText(level.id === 'free' ? 'unlimited' : `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`, r.x + r.w - 14, r.y + 26);
   });
   ctx.textAlign = 'center';
   ctx.font = '600 13px system-ui, sans-serif';
@@ -1579,11 +1624,13 @@ function drawHelp(ctx, game) {
     'Balloon lifts, rocket thrusts along its nose, wing glides at speed.',
     'TNT explodes on hard landings. Springs bounce. Ropes only pull.',
     'Save blueprints with S, load with O. L slow motion, P pause, M mute.',
+    'Engine powers wheels · Fan pushes air · Seat carries Pip · Brake locks wheels.',
+    'Suspension soaks bumps · Steering tilts in air · Piston extends with W.',
     'Every level has several solutions — if it crashes, rebuild it wilder.',
   ];
   lines.forEach((line, i) => ctx.fillText(line, 340, 196 + i * 34));
   ctx.font = '700 14px system-ui, sans-serif';
-  ctx.fillText('Esc or H closes help.', 340, 540);
+  ctx.fillText('Esc or H closes help.', 340, 578);
 }
 
 function drawResult(ctx, game) {
